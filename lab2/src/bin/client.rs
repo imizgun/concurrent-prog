@@ -4,7 +4,7 @@ use std::{
     process,
 };
 
-use second_lab::{
+use lab2::{
     BUFFER, CLIENT, LOCKFILE, assemble_message, create_atomic, remove_on_exit, wait_for_response,
     write_to_file_clean,
 };

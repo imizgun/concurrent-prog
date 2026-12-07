@@ -2,7 +2,7 @@ use std::{
     io::{self, ErrorKind}, path::Path, thread, time::Duration,
 };
 
-use forth_lab::{
+use lab4::{
     DB_FIFO, FifoGuard, Row, decode_request, encode_response, install_server_handlers, lookup,
     open_queue_for_reading, read_frame, send_frame, stop_requested,
 };

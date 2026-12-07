@@ -1,6 +1,6 @@
 use std::io::{self, Write};
 
-use first_lab::{remove_if_exists, wait_and_take, write_atomic, DATA_FILE, RESULT_FILE};
+use lab1::{remove_if_exists, wait_and_take, write_atomic, DATA_FILE, RESULT_FILE};
 
 fn main() -> io::Result<()> {
     print!("Enter an integer: ");

@@ -1,6 +1,6 @@
 use std::{error::Error, io, path::Path, process};
 
-use forth_lab::{
+use lab4::{
     DB_FIFO, FifoGuard, decode_response, encode_request, open_queue_for_reading, read_frame,
     send_frame,
 };
