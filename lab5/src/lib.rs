@@ -1,5 +1,8 @@
 use std::ffi::{c_int, c_long, c_void};
 use std::io::{self, ErrorKind};
+use std::mem;
+use std::ptr;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
 pub const IN_KEY: libc::key_t = 0x6C61_6235; // "lab5"
@@ -13,6 +16,9 @@ pub const ANY_TYPE: c_long = 0;
 pub const MAX_TEXT: usize = 64;
 
 pub const NOT_FOUND: &str = "Nie znam takiego słowa";
+
+/// Agreed word that shuts the server down
+pub const STOP_WORD: &str = "stop";
 
 pub const SERVER_DELAY: Duration = Duration::from_secs(2);
 
@@ -84,6 +90,15 @@ impl Queue {
         self.id
     }
 
+    pub fn remove(&self) -> io::Result<()> {
+        let rc = unsafe { libc::msgctl(self.id, libc::IPC_RMID, ptr::null_mut()) };
+
+        if rc < 0 {
+            return Err(io::Error::last_os_error());
+        }
+        Ok(())
+    }
+
     pub fn send(&self, mtype: c_long, text: &str) -> io::Result<()> {
         if mtype <= 0 {
             return Err(io::Error::new(
@@ -129,31 +144,77 @@ impl Queue {
     pub fn recv(&self, mtype: c_long) -> io::Result<Message> {
         let mut msg = RawMsg::empty();
 
-        loop {
-            let len = unsafe {
-                libc::msgrcv(
-                    self.id,
-                    (&raw mut msg).cast::<c_void>(),
-                    MAX_TEXT,
-                    mtype,
-                    libc::MSG_NOERROR,
-                )
-            };
+        let len = unsafe {
+            libc::msgrcv(
+                self.id,
+                (&raw mut msg).cast::<c_void>(),
+                MAX_TEXT,
+                mtype,
+                libc::MSG_NOERROR,
+            )
+        };
 
-            if len >= 0 {
-                let text = String::from_utf8_lossy(&msg.mtext[..len as usize]).into_owned();
-                
-                return Ok(Message {
-                    mtype: msg.mtype,
-                    text,
-                });
-            }
+        if len < 0 {
+            return Err(io::Error::last_os_error());
+        }
 
-            let err = io::Error::last_os_error();
-            
-            if err.kind() != ErrorKind::Interrupted {
-                return Err(err);
+        let text = String::from_utf8_lossy(&msg.mtext[..len as usize]).into_owned();
+
+        Ok(Message {
+            mtype: msg.mtype,
+            text,
+        })
+    }
+}
+
+pub struct QueueGuard {
+    queue: Queue
+}
+
+impl QueueGuard {
+    pub fn create(key: libc::key_t) -> io::Result<Self> {
+        Ok(Self {
+            queue: Queue::create(key)?
+        })
+    }
+
+    pub fn queue(&self) -> &Queue {
+        &self.queue
+    }
+}
+
+impl Drop for QueueGuard {
+    fn drop(&mut self) {
+        let _ = self.queue.remove();
+    }
+}
+
+static STOP: AtomicBool = AtomicBool::new(false);
+
+extern "C" fn on_stop(_: c_int) {
+    STOP.store(true, Ordering::SeqCst);
+}
+
+/// Catches SIGINT and SIGTERM
+pub fn install_stop_handlers() -> io::Result<()> {
+    let mut action: libc::sigaction = unsafe { mem::zeroed() };
+    action.sa_sigaction = on_stop as *const () as libc::sighandler_t;
+    action.sa_flags = 0;
+
+    unsafe {
+        if libc::sigemptyset(&raw mut action.sa_mask) < 0 {
+            return Err(io::Error::last_os_error());
+        }
+
+        for signal in [libc::SIGINT, libc::SIGTERM] {
+            if libc::sigaction(signal, &raw const action, ptr::null_mut()) < 0 {
+                return Err(io::Error::last_os_error());
             }
         }
     }
+    Ok(())
+}
+
+pub fn stop_requested() -> bool {
+    STOP.load(Ordering::SeqCst)
 }

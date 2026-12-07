@@ -1,10 +1,19 @@
-use std::{io, thread};
+use std::io::{self, ErrorKind};
+use std::thread;
 
-use lab5::{ANY_TYPE, IN_KEY, OUT_KEY, Queue, SERVER_DELAY, translate};
+use lab5::{
+    ANY_TYPE, IN_KEY, OUT_KEY, QueueGuard, SERVER_DELAY, STOP_WORD, install_stop_handlers,
+    stop_requested, translate,
+};
 
 fn main() -> io::Result<()> {
-    let input = Queue::create(IN_KEY)?;
-    let output = Queue::create(OUT_KEY)?;
+    let in_guard = QueueGuard::create(IN_KEY)?;
+    let out_guard = QueueGuard::create(OUT_KEY)?;
+
+    let input = in_guard.queue();
+    let output = out_guard.queue();
+
+    install_stop_handlers()?;
 
     println!(
         "Server started (input queue: {}, output: {})",
@@ -12,14 +21,21 @@ fn main() -> io::Result<()> {
         output.id()
     );
 
-    loop {
+    while !stop_requested() {
         let request = match input.recv(ANY_TYPE) {
             Ok(m) => m,
+            // SIGINT/SIGTERM
+            Err(e) if e.kind() == ErrorKind::Interrupted => continue,
             Err(e) => {
                 eprintln!("unable to get the request: {e}");
                 continue;
             }
         };
+
+        if request.text.trim() == STOP_WORD {
+            println!("<- PID {}: \"{STOP_WORD}\"", request.mtype);
+            break;
+        }
 
         println!("<- PID {}: \"{}\"", request.mtype, request.text);
 
@@ -32,4 +48,8 @@ fn main() -> io::Result<()> {
             Err(e) => eprintln!("can't response to PID {}: {e}", request.mtype),
         }
     }
+
+    println!("Shutting down, removing both queues");
+
+    Ok(())
 }
