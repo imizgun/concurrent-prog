@@ -1,5 +1,5 @@
 use std::{
-    io::{self, ErrorKind}, path::Path, thread, time::Duration,
+    io::{self, ErrorKind}, path::Path, process, thread, time::Duration,
 };
 
 use lab4::{
@@ -8,7 +8,7 @@ use lab4::{
 };
 
 fn main() -> Result<(), io::Error> {
-    println!("Server started");
+    println!("Server started, pid: {}", process::id());
     
     let db = vec![
         Row::new(1, "Aboba"),
