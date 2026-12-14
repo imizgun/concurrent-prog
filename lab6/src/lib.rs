@@ -2,36 +2,23 @@ use std::ffi::{c_int, c_short, c_ushort, c_void};
 use std::io::{self, ErrorKind, Write};
 use std::ptr;
 
-/// Set of semaphores shared by both players; also decides who is Player 1.
 pub const SEM_KEY: libc::key_t = 0x6C62_3600; // "lb6\0"
-/// PW1 - Player 1 writes here, Player 2 reads.
 pub const PW1_KEY: libc::key_t = 0x6C62_3601;
-/// PW2 - Player 2 writes here, Player 1 reads.
 pub const PW2_KEY: libc::key_t = 0x6C62_3602;
 
 const PERMS: c_int = 0o666;
 
-/// One shared letter per segment.
 const SEG_SIZE: usize = 1;
 
 pub const ROUNDS: u32 = 3;
 
 pub const LETTERS: [u8; 3] = *b"ABC";
 
-// --- Semaphore indices inside the set. All of them start at 0 and are used as
-// --- signals ("wait until the partner is done"), not as mutexes.
-
-/// V by Player 1: "PW1 is written".
 pub const W1: c_ushort = 0;
-/// V by Player 2: "PW2 is written".
 pub const W2: c_ushort = 1;
-/// V by Player 1: "I have read PW2, the round is over for me".
 pub const D1: c_ushort = 2;
-/// V by Player 2: "I have read PW1, the round is over for me".
 pub const D2: c_ushort = 3;
-/// V by Player 2: "I am leaving, the IPC objects can be removed".
 pub const BYE: c_ushort = 4;
-/// V by Player 1: "both shared memory segments exist, you may attach".
 pub const READY: c_ushort = 5;
 
 pub const SEM_COUNT: c_int = 6;
@@ -53,14 +40,11 @@ impl Role {
     }
 }
 
-/// System V semaphore set.
 pub struct Sems {
-    id: c_int,
+    id: c_int
 }
 
 impl Sems {
-    /// Atomically creates the set. `ErrorKind::AlreadyExists` (EEXIST) means the
-    /// other process won the race, i.e. we are Player 2.
     pub fn create_exclusive(key: libc::key_t) -> io::Result<Self> {
         Self::get(key, SEM_COUNT, libc::IPC_CREAT | libc::IPC_EXCL | PERMS)
     }
@@ -82,18 +66,14 @@ impl Sems {
         self.id
     }
 
-    /// P operation: blocks in the kernel while the counter is 0 (no busy waiting).
     pub fn wait(&self, num: c_ushort) -> io::Result<()> {
         self.op(num, -1)
     }
 
-    /// V operation: wakes the partner up.
     pub fn signal(&self, num: c_ushort) -> io::Result<()> {
         self.op(num, 1)
     }
 
-    /// `sem_flg` is deliberately 0: with SEM_UNDO the kernel would roll our
-    /// signals back when the process exits, and they are messages, not locks.
     fn op(&self, num: c_ushort, delta: c_short) -> io::Result<()> {
         let mut buf = libc::sembuf {
             sem_num: num,
@@ -108,7 +88,6 @@ impl Sems {
 
             let err = io::Error::last_os_error();
 
-            // A signal interrupted the sleep - retry the same operation.
             if err.kind() != ErrorKind::Interrupted {
                 return Err(err);
             }
@@ -125,11 +104,9 @@ impl Sems {
     }
 }
 
-/// System V shared memory segment, attached to our address space.
 pub struct Shm {
     id: c_int,
     ptr: *mut u8,
-    /// Only Player 1 owns the segments and removes them at the end.
     owner: bool,
 }
 
@@ -151,7 +128,6 @@ impl Shm {
 
         let ptr = unsafe { libc::shmat(id, ptr::null(), 0) };
 
-        // shmat reports failure as -1, not as a null pointer.
         if ptr as isize == -1 {
             let err = io::Error::last_os_error();
 
@@ -172,8 +148,6 @@ impl Shm {
         self.id
     }
 
-    /// `volatile` so that the compiler cannot drop a store it considers dead:
-    /// it does not know another process is watching this byte.
     pub fn write_letter(&self, letter: u8) {
         unsafe { self.ptr.write_volatile(letter) }
     }
@@ -213,6 +187,6 @@ pub fn ask_letter() -> io::Result<u8> {
             return Ok(answer[0]);
         }
 
-        println!("Wpisz dokladnie jedna litere: A, B lub C.");
+        println!("Wpisz dokladnie jedna litere: A, B lub C");
     }
 }

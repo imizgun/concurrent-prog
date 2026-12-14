@@ -1,5 +1,5 @@
 use std::io::{self, ErrorKind};
-use std::thread;
+use std::{process, thread};
 
 use lab5::{
     ANY_TYPE, IN_KEY, OUT_KEY, QueueGuard, SERVER_DELAY, STOP_WORD, install_stop_handlers,
@@ -16,7 +16,8 @@ fn main() -> io::Result<()> {
     install_stop_handlers()?;
 
     println!(
-        "Server started (input queue: {}, output: {})",
+        "Server started PID: {}, (input queue: {}, output: {})",
+        process::id(),
         input.id(),
         output.id()
     );

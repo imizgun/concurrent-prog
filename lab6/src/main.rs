@@ -5,9 +5,6 @@ use lab6::{
 };
 
 fn main() -> io::Result<()> {
-    // The race for being Player 1: IPC_CREAT | IPC_EXCL is atomic, so exactly
-    // one of the two processes creates the semaphore set and the other gets
-    // EEXIST.
     let (sems, role) = match Sems::create_exclusive(SEM_KEY) {
         Ok(sems) => (sems, Role::One),
         Err(e) if e.kind() == ErrorKind::AlreadyExists => (Sems::open(SEM_KEY)?, Role::Two),
@@ -19,13 +16,10 @@ fn main() -> io::Result<()> {
             let pw1 = Shm::create(PW1_KEY)?;
             let pw2 = Shm::create(PW2_KEY)?;
 
-            // Now that both segments exist, let Player 2 attach to them.
             sems.signal(READY)?;
             (pw1, pw2)
         }
         Role::Two => {
-            // The set already existed, so we can wait on it; this P makes sure
-            // we do not shmget a segment that is not created yet.
             sems.wait(READY)?;
             (Shm::open(PW1_KEY)?, Shm::open(PW2_KEY)?)
         }
@@ -38,18 +32,15 @@ fn main() -> io::Result<()> {
         pw1.id(),
         pw2.id()
     );
-    println!("Gra sie z {ROUNDS} tur. Te same litery - punkt dla Gracza 2, rozne - dla Gracza 1.");
 
     let mut score_one = 0_u32;
     let mut score_two = 0_u32;
 
     for round in 1..=ROUNDS {
-        println!("\n===== Tura {round} z {ROUNDS} =====");
+        println!("\nTura {round} z {ROUNDS}");
 
         let mine = ask_letter()?;
 
-        // 1./2. write to own segment, then announce it;
-        // 3./4. read the partner's segment, but only after his announcement.
         let theirs = match role {
             Role::One => {
                 pw1.write_letter(mine);
@@ -103,8 +94,6 @@ fn main() -> io::Result<()> {
             }
         );
 
-        // Barrier: nobody starts the next round (and overwrites his segment)
-        // before both players have finished reading in this one.
         match role {
             Role::One => {
                 sems.signal(D1)?;
@@ -117,7 +106,7 @@ fn main() -> io::Result<()> {
         }
     }
 
-    println!("\n===== Koniec gry =====");
+    println!("\nKoniec gry");
     println!("Wynik koncowy: Gracz 1 - {score_one}, Gracz 2 - {score_two}");
 
     let final_line = match score_one.cmp(&score_two) {
@@ -138,11 +127,8 @@ fn main() -> io::Result<()> {
 
     match role {
         Role::One => {
-            // Wait until Player 2 is really out of every semop, otherwise he
-            // would get EIDRM from the kernel.
             sems.wait(BYE)?;
 
-            // Both segments are removed by Shm::drop (owner == true).
             sems.remove()?;
             println!("Usunalem pamieci wspoldzielone i semafory.");
         }

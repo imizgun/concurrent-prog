@@ -17,7 +17,6 @@ pub const MAX_TEXT: usize = 64;
 
 pub const NOT_FOUND: &str = "Nie znam takiego słowa";
 
-/// Agreed word that shuts the server down
 pub const STOP_WORD: &str = "stop";
 
 pub const SERVER_DELAY: Duration = Duration::from_secs(2);
