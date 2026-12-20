@@ -1,18 +1,32 @@
-use std::thread;
+use std::{sync::{Arc, Mutex}, thread};
+
+const THREADS_COUNT: usize = 4;
 
 fn main() {
-    let mut vec: Vec<u32> = vec![];
-    let len = 2_000_001;
+    let vec: Arc<Vec<u64>> = Arc::new((0..=2_000_000).collect());
+    let total = Arc::new(Mutex::new(0u64));
 
-    for i in 0..=2_000_000 {
-        vec.push(i);
+    let mut handlers = Vec::new();
+    let len = vec.len();
+
+    let parts: Vec<(usize, usize)> = (0..THREADS_COUNT)
+        .map(|i| (i * len / THREADS_COUNT , (i + 1) * len / THREADS_COUNT))
+        .collect();
+
+    for (start, end) in parts {
+        let data = Arc::clone(&vec);
+        let count = Arc::clone(&total);
+        
+        handlers.push(thread::spawn(move || {
+            let res: u64 = data[start..end].iter().sum();
+            *count.lock().unwrap() += res;
+        }))
     }
 
-    let handler1 = thread::spawn(|| -> u32 {
-        vec[..len / 2].into_iter().sum()
-    });
-    
-    let handler2 = thread::spawn(|| -> u32 {
-        vec[(len / 2)..].into_iter().sum()
-    });
+    for h in handlers {
+        h.join().unwrap()
+    }
+
+    println!("Res: {}", *total.lock().unwrap());
+    assert_eq!(*total.lock().unwrap(), vec.iter().sum::<u64>());
 }
