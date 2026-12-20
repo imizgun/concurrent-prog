@@ -148,7 +148,7 @@ pub fn send_frame(path: &Path, frame: &[u8]) -> io::Result<()> {
     if frame.len() > PIPE_BUF {
         return Err(io::Error::new(
             ErrorKind::InvalidInput,
-            "komunikat dłuższy niż PIPE_BUF — zapis przestałby być niepodzielny",
+            "komunikat dłuższy niż PIPE_BUF - zapis przestałby być niepodzielny",
         ));
     }
 
